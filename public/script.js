@@ -12,7 +12,7 @@
     const menuLinks = Array.from(links.querySelectorAll('a[href^="#"]'));
     const sections = Array.from(document.querySelectorAll('main > section[id]'));
     const sectionLinks = {
-      'hive-experience': '#nahdi-role', services: '#nahdi-role',
+      'hive-experience': '#nahdi-role',
       'clients-managed': '#platforms', 'paid-ads-cases': '#selected-work',
       process: '#selected-work',
     };
@@ -629,4 +629,116 @@
   } catch (error) {
     console.warn('Preview evidence viewer could not initialize.', error);
   }
+})();
+
+// One personal GA4 web stream. Disabled on preview URLs and until configured.
+(() => {
+  'use strict';
+  const measurementId = '';
+  if (!/^G-[A-Z0-9]{6,20}$/.test(measurementId) ||
+      !['www.yousefemara.com', 'yousefemara.com'].includes(location.hostname)) return;
+
+  const choice = document.getElementById('analytics-choice');
+  const settings = document.getElementById('analytics-settings');
+  const key = 'ye.analytics.v1';
+  const disable = 'ga-disable-' + measurementId;
+  let preference;
+  let started = false;
+  let observer;
+  try { preference = localStorage.getItem(key); } catch { /* Per-page choice. */ }
+  settings.hidden = false;
+  settings.addEventListener('click', () => {
+    choice.hidden = false;
+    choice.querySelector('button').focus();
+  });
+  function tag() { window.dataLayer.push(arguments); }
+  function track(name, params) {
+    if (preference === 'yes' && started) tag('event', name, params);
+  }
+
+  function enable() {
+    window[disable] = false;
+    if (started) {
+      tag('consent', 'update', { analytics_storage: 'granted' });
+      return;
+    }
+    started = true;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = tag;
+    tag('consent', 'default', {
+      analytics_storage: 'granted', ad_storage: 'denied',
+      ad_user_data: 'denied', ad_personalization: 'denied'
+    });
+    tag('js', new Date());
+    // Keep campaign tags for acquisition, omit arbitrary URL values and fragments.
+    const landing = new URL(location.origin + location.pathname);
+    const query = new URLSearchParams(location.search);
+    for (const [key, value] of query) {
+      if (/^(utm_(source|medium|campaign|content|term|id|source_platform)|gclid|gbraid|wbraid)$/.test(key)
+          && !value.includes('@')) landing.searchParams.set(key, value);
+    }
+    tag('config', measurementId, {
+      page_location: landing.href, page_referrer: document.referrer ? new URL(document.referrer).origin : '',
+      allow_google_signals: false, allow_ad_personalization_signals: false
+    });
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId;
+    document.head.append(script);
+
+    if ('IntersectionObserver' in window) {
+      let sawPricing = false;
+      observer = new IntersectionObserver((entries) => {
+        if (preference !== 'yes') return;
+        for (const entry of entries) {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.75) continue;
+          const card = entry.target.closest('[data-service]');
+          if (!sawPricing) {
+            track('view_pricing', {});
+            sawPricing = true;
+          }
+          track('view_service_price', { service_name: card.dataset.service });
+          observer.unobserve(entry.target);
+        }
+      }, { threshold: 0.75 });
+      document.querySelectorAll('.service-price').forEach(price => observer.observe(price));
+    }
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[href]');
+      if (!link || event.button !== 0) return;
+      const placement = link.closest('section,nav,footer');
+      const context = { cta_location: placement?.id || 'footer' };
+      const service = link.closest('[data-service]')?.dataset.service;
+      if (service) context.service_name = service;
+      const method = link.hostname === 'wa.me' ? 'whatsapp' :
+        link.protocol === 'mailto:' ? 'email' : link.protocol === 'tel:' ? 'phone' :
+        link.hostname === 'www.linkedin.com' ? 'linkedin' : '';
+      if (method) track('contact_click', { ...context, contact_method: method });
+      else if (link.hash === '#contact') track('contact_section_click', context);
+      else if (link.hash === '#services') track('pricing_click', context);
+      else if (link.hash.endsWith('-case')) track('case_study_click', { ...context, case_name: link.hash.slice(1) });
+    }, true);
+  }
+
+  choice.addEventListener('click', (event) => {
+    const next = event.target.closest('[data-analytics]')?.dataset.analytics;
+    if (!next) return;
+    preference = next;
+    try { localStorage.setItem(key, next); } catch { /* Storage may be blocked. */ }
+    choice.hidden = true;
+    if (next === 'yes') enable();
+    else if (started) {
+      window[disable] = true;
+      tag('consent', 'update', { analytics_storage: 'denied' });
+      for (const cookie of document.cookie.split(';')) {
+        const name = cookie.trim().split('=')[0];
+        if (!/^_ga(?:_|$)/.test(name)) continue;
+        for (const domain of ['', '; Domain=yousefemara.com']) {
+          document.cookie = name + '=; Max-Age=0; Path=/' + domain;
+        }
+      }
+    }
+  });
+  if (preference === 'yes') enable();
+  else if (preference !== 'no') choice.hidden = false;
 })();
