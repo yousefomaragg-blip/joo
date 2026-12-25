@@ -672,3 +672,21 @@
     window.location.assign(handoff.href);
   });
 })();
+
+(() => {
+  'use strict';
+
+  // Keep local and staging previews out of production visitor counts.
+  if (window.location.protocol !== 'https:' ||
+      !['yousefemara.com', 'www.yousefemara.com'].includes(window.location.hostname) ||
+      document.getElementById('vercel-web-analytics')) return;
+
+  window.va = window.va || function () {
+    (window.vaq = window.vaq || []).push(arguments);
+  };
+  const script = document.createElement('script');
+  script.id = 'vercel-web-analytics';
+  script.async = true;
+  script.src = '/_vercel/insights/script.js';
+  document.head.append(script);
+})();
