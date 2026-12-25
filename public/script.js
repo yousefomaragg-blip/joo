@@ -187,114 +187,6 @@
   'use strict';
 
   try {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const marquees = Array.from(document.querySelectorAll('.platform-marquee,.proof-marquee'));
-    const tracks = Array.from(document.querySelectorAll('.platform-marquee-track,.proof-marquee-track'));
-    const visible = new WeakMap();
-    const groups = new Map();
-    let duplicationReady = tracks.length > 0;
-    let motionReady = false;
-
-    tracks.forEach((track) => {
-      const items = Array.from(track.children);
-      if (items.length < 2 || items.length % 2 !== 0) {
-        duplicationReady = false;
-        console.warn('A marquee must contain two identical item groups.', track);
-        return;
-      }
-      // The markup contains a second copy for the continuous loop.
-      items.slice(items.length / 2).forEach((item) => {
-        item.setAttribute('aria-hidden', 'true');
-        item.inert = true;
-      });
-    });
-
-    const syncMarquee = (marquee) => {
-      marquee.classList.toggle('marquee-active', Boolean(
-        motionReady && visible.get(marquee) && !document.hidden && !reduced.matches &&
-        !marquee.closest('.motion-paused') && !marquee.classList.contains('marquee-focused')
-      ));
-    };
-    const sync = () => {
-      groups.forEach(({ buttons, paused }, section) => {
-        section.classList.toggle('motion-paused', paused);
-        buttons.forEach((button) => {
-          button.setAttribute('aria-pressed', String(paused));
-          button.disabled = reduced.matches;
-          const label = button.querySelector('.motion-toggle-label');
-          const icon = button.querySelector('use');
-          if (label) label.textContent = paused ? 'Resume motion' : 'Pause motion';
-          if (icon) {
-            const reference = paused ? '#icon-play' : '#icon-pause';
-            icon.setAttribute('href', reference);
-            if (icon.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')) {
-              icon.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', reference);
-            }
-          }
-        });
-      });
-      marquees.forEach(syncMarquee);
-    };
-
-    document.querySelectorAll('[data-motion-toggle][aria-controls]').forEach((button) => {
-      const section = document.getElementById(button.getAttribute('aria-controls'));
-      if (!section) return;
-      if (!groups.has(section)) {
-        groups.set(section, { buttons: [], paused: section.classList.contains('motion-paused') });
-      }
-      const group = groups.get(section);
-      group.buttons.push(button);
-      button.addEventListener('click', () => {
-        group.paused = !group.paused;
-        sync();
-      });
-    });
-
-    marquees.forEach((marquee) => {
-      marquee.addEventListener('focusin', () => {
-        marquee.classList.add('marquee-focused');
-        syncMarquee(marquee);
-      });
-      marquee.addEventListener('focusout', () => {
-        queueMicrotask(() => {
-          marquee.classList.toggle('marquee-focused', marquee.contains(document.activeElement));
-          syncMarquee(marquee);
-        });
-      });
-    });
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(({ target, isIntersecting }) => {
-          visible.set(target, isIntersecting);
-          syncMarquee(target);
-        });
-      }, { threshold: 0, rootMargin: '0px' });
-      marquees.forEach((marquee) => observer.observe(marquee));
-    }
-    // Without an observer the CSS-default static state remains usable.
-    document.addEventListener('visibilitychange', sync);
-    if (reduced.addEventListener) reduced.addEventListener('change', sync);
-    else reduced.addListener(sync);
-    motionReady = duplicationReady && marquees.length > 0 &&
-      'IntersectionObserver' in window && marquees.every((marquee) =>
-        Array.from(groups.keys()).some((section) => section.contains(marquee))
-      );
-    sync();
-    if (motionReady) {
-      document.documentElement.classList.add('motion-ready');
-      groups.forEach(({ buttons }) => {
-        buttons.forEach((button) => { button.hidden = false; });
-      });
-    }
-  } catch (error) {
-    console.warn('Preview marquee controls could not initialize.', error);
-  }
-})();
-
-(() => {
-  'use strict';
-
-  try {
     const lightbox = document.getElementById('image-lightbox');
     const panel = lightbox?.querySelector('.image-lightbox-panel');
     const viewport = document.getElementById('image-lightbox-viewport');
@@ -315,13 +207,15 @@
     }
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const screenshots = Array.from(document.querySelectorAll(
-      '.case-study .screenshot-wrap img,.case-study .evidence-card img,.case-study .ba-screenshot img'
-    ));
+    const galleries = Array.from(document.querySelectorAll('.case-study'), (caseStudy) => ({
+      title: caseStudy.querySelector('.cs-brand-tag')?.textContent.split(' - ')[0].trim() || 'Campaign evidence',
+      screenshots: Array.from(caseStudy.querySelectorAll('.screenshot-wrap img, .evidence-card img, .ba-screenshot img')),
+    }));
     const background = new Map();
     const epsilon = 0.001;
     let state = 'closed';
     let current = 0;
+    let activeGallery;
     let returnFocus = null;
     let exitTimer = null;
     let entranceFrame = null;
@@ -349,13 +243,15 @@
 
     function updateControls() {
       controls.previous.disabled = current <= 0;
-      controls.next.disabled = current >= screenshots.length - 1;
+      controls.next.disabled = current >= activeGallery.screenshots.length - 1;
       controls.out.disabled = !ready || zoom <= fit + epsilon;
       controls.in.disabled = !ready || zoom >= Math.max(4, fit) - epsilon;
       controls.fit.disabled = !ready || Math.abs(zoom - fit) < epsilon;
       controls.actual.disabled = !ready || Math.abs(zoom - 1) < epsilon;
-      percentage.textContent = ready ? `${Math.round(zoom * 100)}%` : 'Loading';
-      position.textContent = `${current + 1} of ${screenshots.length}`;
+      const zoomLabel = ready ? Math.round(zoom * 100) + '%' : 'Loading…';
+      if (percentage.textContent !== zoomLabel) percentage.textContent = zoomLabel;
+      const counter = (current + 1) + ' of ' + activeGallery.screenshots.length;
+      if (position.textContent !== counter) position.textContent = counter;
     }
 
     function availableSize() {
@@ -408,6 +304,7 @@
       if (version !== loadVersion || state !== 'open' || ready ||
           !image.complete || !image.naturalWidth || !image.naturalHeight) return;
       ready = true;
+      image.hidden = false;
       viewport.removeAttribute('aria-busy');
       measureFit();
       zoom = fit;
@@ -416,13 +313,15 @@
     }
 
     function showScreenshot(index) {
+      const { screenshots } = activeGallery;
       current = Math.max(0, Math.min(index, screenshots.length - 1));
       const source = screenshots[current];
       const version = ++loadVersion;
       ready = false;
       viewport.setAttribute('aria-busy', 'true');
-      title.textContent = getCaption(source);
-      caption.textContent = source.alt || getCaption(source);
+      title.textContent = activeGallery.title;
+      caption.textContent = getCaption(source);
+      image.hidden = true;
       image.alt = source.alt || 'Evidence screenshot';
       image.style.removeProperty('width');
       image.style.removeProperty('height');
@@ -436,9 +335,9 @@
         if (version !== loadVersion || state !== 'open') return;
         viewport.removeAttribute('aria-busy');
         percentage.textContent = 'Unavailable';
-        caption.textContent = `${getCaption(source)}. Image could not be loaded.`;
+        caption.textContent = 'This screenshot could not load. Try another screenshot, or reopen the viewer to retry.';
       };
-      image.src = source.currentSrc || source.src;
+      image.src = source.dataset.fullSrc || source.currentSrc || source.src;
       if (image.decode) {
         image.decode().then(() => finishLoading(version)).catch(() => {
           // load/error also covers browsers that reject decode prematurely.
@@ -458,12 +357,13 @@
       document.body.classList.add('lightbox-open');
     }
 
-    function open(index, trigger) {
+    function open(gallery, index, trigger) {
       window.clearTimeout(exitTimer);
       exitTimer = null;
       if (entranceFrame !== null) window.cancelAnimationFrame(entranceFrame);
       if (state === 'closed') lockBackground();
       returnFocus = trigger;
+      activeGallery = gallery;
       state = 'open';
       lightbox.hidden = false;
       lightbox.setAttribute('aria-hidden', 'false');
@@ -486,6 +386,7 @@
       viewport.removeAttribute('aria-busy');
       image.onload = null;
       image.onerror = null;
+      image.hidden = true;
       image.removeAttribute('src');
       background.forEach((wasInert, sibling) => { sibling.inert = wasInert; });
       background.clear();
@@ -536,25 +437,28 @@
         keepFocusUsable();
       });
     });
-    screenshots.forEach((source, index) => {
-      let trigger = source.closest('button');
-      if (!trigger) {
-        // Do not introduce a nested interactive element around an existing link.
-        if (source.closest('a[href]')) {
-          console.warn('An evidence image inside a link needs a button wrapper in markup.', source);
-          return;
+    galleries.forEach((gallery) => {
+      gallery.screenshots.forEach((source, index) => {
+        let trigger = source.closest('button');
+        if (!trigger) {
+          // An image link already provides a way to inspect the evidence.
+          if (source.closest('a[href]')) return;
+          trigger = document.createElement('button');
+          source.before(trigger);
+          trigger.append(source);
         }
-        trigger = document.createElement('button');
+        const hint = document.createElement('span');
+        hint.className = 'evidence-trigger-hint';
+        hint.textContent = 'Zoom';
+        hint.setAttribute('aria-hidden', 'true');
+        trigger.append(hint);
+        trigger.classList.add('evidence-trigger');
         trigger.type = 'button';
-        source.before(trigger);
-        trigger.append(source);
-      }
-      trigger.classList.add('evidence-trigger');
-      trigger.type = 'button';
-      trigger.setAttribute('aria-label', `Inspect ${source.alt || getCaption(source)}`);
-      trigger.setAttribute('aria-haspopup', 'dialog');
-      trigger.setAttribute('aria-controls', lightbox.id);
-      trigger.addEventListener('click', () => open(index, trigger));
+        trigger.setAttribute('aria-label', 'Inspect ' + (source.alt || getCaption(source)));
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        trigger.setAttribute('aria-controls', lightbox.id);
+        trigger.addEventListener('click', () => open(gallery, index, trigger));
+      });
     });
 
     lightbox.addEventListener('pointerdown', (event) => {
@@ -629,4 +533,142 @@
   } catch (error) {
     console.warn('Preview evidence viewer could not initialize.', error);
   }
+})();
+
+(() => {
+  const chatLink = document.querySelector('[data-whatsapp-cta]');
+  const dialog = document.getElementById('audit-dialog');
+  const emit = (event, ctaLocation) => {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event, cta_location: ctaLocation });
+  };
+
+  chatLink.addEventListener('click', () => emit('whatsapp_click', chatLink.dataset.whatsappCta));
+  if (typeof dialog.showModal !== 'function') return;
+
+  const form = document.getElementById('audit-form');
+  const title = document.getElementById('audit-title');
+  const status = form.querySelector('[data-audit-status]');
+  const fields = ['full_name', 'business_email', 'website', 'budget', 'audit_type']
+    .map(name => form.elements.namedItem(name));
+  const [name, email, website, budget, auditType] = fields;
+  const auditTypes = new Set(Array.from(auditType.options, option => option.value).filter(Boolean));
+  let opener;
+  let started = false;
+  let pressedBackdrop = false;
+
+  const websiteUrl = value => {
+    const text = value.trim();
+    if (!text || /\s/.test(text)) return '';
+    const address = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : 'https://' + text;
+    try {
+      const url = new URL(address);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+      return url.hostname.includes('.') ? url.href : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const errorFor = field => {
+    const value = field.value.trim();
+    switch (field) {
+      case name:
+        return value && value.length <= name.maxLength ? '' : 'Enter your full name.';
+      case email:
+        return value && value.length <= email.maxLength && !email.validity.typeMismatch
+          ? '' : 'Enter a valid business email address.';
+      case website:
+        return value.length <= website.maxLength && websiteUrl(value)
+          ? '' : 'Enter a website address such as example.com.';
+      case budget:
+        return !value || (value.length <= budget.maxLength && /\p{Nd}/u.test(value))
+          ? '' : 'Enter an amount or range, such as 50,000 EGP.';
+      default:
+        return auditTypes.has(value) ? '' : 'Choose the kind of audit you need.';
+    }
+  };
+
+  const showError = (field, message) => {
+    const error = document.getElementById(field.getAttribute('aria-describedby'));
+    error.textContent = message;
+    error.hidden = !message;
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  };
+
+  document.querySelectorAll('[data-audit-open]').forEach(link => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = link.className;
+    button.textContent = link.textContent;
+    button.dataset.auditOpen = link.dataset.auditOpen;
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', dialog.id);
+    link.replaceWith(button);
+
+    button.addEventListener('click', () => {
+      opener = button;
+      started = false;
+      dialog.showModal();
+      title.focus();
+      emit('free_audit_click', opener.dataset.auditOpen);
+    });
+  });
+
+  dialog.querySelector('[data-audit-close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('pointerdown', event => {
+    pressedBackdrop = event.target === dialog;
+  });
+  dialog.addEventListener('click', event => {
+    if (pressedBackdrop && event.target === dialog) dialog.close();
+    pressedBackdrop = false;
+  });
+  dialog.addEventListener('close', () => {
+    fields.forEach(field => showError(field, ''));
+    status.textContent = '';
+    opener?.focus({ preventScroll: true });
+  });
+
+  const startForm = () => {
+    if (started) return;
+    started = true;
+    emit('audit_form_start', opener.dataset.auditOpen);
+  };
+  const onEdit = ({ target }) => {
+    if (!fields.includes(target)) return;
+    if (target.value.trim()) startForm();
+    if (target.hasAttribute('aria-invalid')) showError(target, errorFor(target));
+    if (status.textContent && !form.querySelector('[aria-invalid]')) status.textContent = '';
+  };
+  form.addEventListener('input', onEdit);
+  form.addEventListener('change', onEdit);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const invalid = fields.filter(field => {
+      const message = errorFor(field);
+      showError(field, message);
+      return Boolean(message);
+    });
+    if (invalid.length) {
+      status.textContent = 'Check the highlighted fields.';
+      invalid[0].focus();
+      return;
+    }
+
+    const lines = [
+      "Hi Yousef, I'd like to request a free marketing audit.",
+      '',
+      'Audit type: ' + auditType.value,
+      'Full name: ' + name.value.trim(),
+      'Business email: ' + email.value.trim(),
+      'Website: ' + websiteUrl(website.value)
+    ];
+    if (budget.value.trim()) lines.push('Monthly advertising budget: ' + budget.value.trim());
+    startForm();
+    emit('audit_whatsapp_redirect', opener.dataset.auditOpen);
+    const handoff = new URL(chatLink.href);
+    handoff.search = '?text=' + encodeURIComponent(lines.join('\n'));
+    window.location.assign(handoff.href);
+  });
 })();

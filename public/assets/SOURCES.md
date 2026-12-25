@@ -1,5 +1,12 @@
 # Local Image Sources
 
+The files in evidence/ are byte-for-byte copies of the portfolio's previously
+embedded campaign evidence. The files in previews/ are smaller WebP copies for
+the page. The viewer opens the corresponding full-resolution files. The
+portfolio/ and fonts/ directories contain assets extracted from the original
+page and font stylesheet. Asset filenames include a content fingerprint so
+separate references to identical files can share one cached copy.
+
 Microsoft product icons, unmodified, downloaded 2026-10-31:
 
 - `excel.svg`: https://www.microsoft.com/content/dam/microsoft/bade/images/icons/en-us/m365-app-icons-fy26/Excel-Icon-FY26.svg
