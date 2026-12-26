@@ -53,3 +53,26 @@ by the website owner on 2026-11-23. The matching PNG files are unedited raster
 previews rendered locally from those PDFs for the portfolio certificate cards.
 The CXL name, certificate design, and marks belong to CXL and are shown only to
 document the credentials awarded to Yousef Emara.
+
+Local product icons for the tools list, from the publishers' websites:
+
+- `klaviyo.png`: https://www.klaviyo.com/icons/icon-96x96.png
+- `appsflyer.png`: https://www.appsflyer.com/wp-content/uploads/2025/11/cropped-54649.-New-Website-favicon-192x192.png
+- `clarity.png`: https://claritystatic.azureedge.net/images/logo.ico
+- `google-sheets.svg`: https://fonts.gstatic.com/s/i/productlogos/sheets_2020q4/v6/192px.svg
+- `apps-script.svg`: https://fonts.gstatic.com/s/i/productlogos/apps_script/v10/192px.svg
+
+The Clarity PNG is the original 256px image embedded in Microsoft's ICO.
+The inline skill symbols use Lucide (see ../ICONS-LICENSE.txt):
+- https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/mail.svg
+- https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/workflow.svg
+- https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/users-round.svg
+
+Brand artwork in `brands/` comes from the stores' own website headers.
+Nahdi reuses the company logo in the current role section.
+
+- `almithaly.webp` (resized to 300px): https://mithaly.sa/images/logo-mithaly-4.png
+- `familia-homewear.svg`: https://familiahomewear.com/cdn/shop/files/Familia-logo-main.svg?v=1724681334&width=330
+- `miska.png` (served as PNG): https://miskaeg.com/cdn/shop/files/miska_parfums_logo.webp?v=1789409821&width=300
+- `jimmy-key.png`: https://jimmykey.com.eg/cdn/shop/files/jk_logo.png?v=1735558861&width=330
+- `otantik.png`: https://otantik-home.com/wp-content/uploads/2024/02/Otantik-Logo1.png

@@ -1,6 +1,55 @@
 (() => {
   'use strict';
 
+  const work = document.getElementById('selected-work');
+  const index = document.getElementById('paid-ads-cases');
+  const filters = work.querySelector('.case-filters');
+  const status = document.getElementById('filter-status');
+  const cards = [...index.querySelectorAll('.selected-card')];
+  const studies = [...work.querySelectorAll('.case-study')];
+  let currentStudy = null;
+  let returnLink = null;
+
+  function track(event, data) {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event, ...data });
+  }
+
+  filters.addEventListener('click', event => {
+    const choice = event.target.closest('button[data-filter]');
+    if (!choice || choice.getAttribute('aria-pressed') === 'true') return;
+    const category = choice.dataset.filter;
+    filters.querySelectorAll('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button === choice));
+    });
+    cards.forEach(card => {
+      card.hidden = category !== 'all' && !card.dataset.categories.split(' ').includes(category);
+    });
+    status.textContent = cards.filter(card => !card.hidden).length + ' case studies shown';
+    track('case_study_filter', { category });
+  });
+  filters.hidden = false;
+
+  // Keep real fragment links usable on first load, in history and without JavaScript.
+  function showDestination(destination) {
+    const next = destination?.closest('.case-study') || null;
+    index.hidden = Boolean(next);
+    studies.forEach(study => { study.hidden = study !== next; });
+    if (next && next !== currentStudy) {
+      const card = index.querySelector('a[href="#' + next.id + '"]').closest('.selected-card');
+      track('case_study_view', { case_id: next.id, categories: card.dataset.categories });
+    }
+    currentStudy = next;
+  }
+
+  work.addEventListener('click', event => {
+    if (!currentStudy || !event.target.closest('.evidence-trigger')) return;
+    track('case_evidence_open', { case_id: currentStudy.id });
+  });
+  const initial = document.getElementById(location.hash.slice(1));
+  showDestination(initial);
+  if (initial) initial.scrollIntoView({ block: 'start' });
+
   try {
     const nav = document.getElementById('nav');
     const button = document.getElementById('hamburger');
@@ -12,7 +61,7 @@
     const menuLinks = Array.from(links.querySelectorAll('a[href^="#"]'));
     const sections = Array.from(document.querySelectorAll('main > section[id]'));
     const sectionLinks = {
-      'hive-experience': '#nahdi-role', services: '#nahdi-role',
+      'hive-experience': '#nahdi-role', 'independent-projects': '#nahdi-role', services: '#nahdi-role',
       'clients-managed': '#platforms', 'paid-ads-cases': '#selected-work',
       process: '#selected-work',
     };
@@ -36,6 +85,13 @@
       }
       destination.focus({ preventScroll: true });
     };
+    function restoreCard() {
+      if (!returnLink || returnLink.closest('[hidden]')) return false;
+      returnLink.closest('.selected-card').scrollIntoView({ block: 'center' });
+      returnLink.focus({ preventScroll: true });
+      markCurrent(work);
+      return true;
+    }
     const setOpen = (open) => {
       links.classList.toggle('open', open);
       button.setAttribute('aria-expanded', String(open));
@@ -61,7 +117,16 @@
       if (!destination) return;
       event.preventDefault();
       close();
+      const fromStudy = Boolean(currentStudy);
+      if (destination.matches('.case-study')) {
+        returnLink = link.closest('.selected-card') ? link : null;
+        if (returnLink && location.hash !== '#selected-work') {
+          window.history.replaceState(null, '', '#selected-work');
+        }
+      }
       if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
+      showDestination(destination);
+      if (fromStudy && link.closest('.case-study') && destination === work && restoreCard()) return;
       const shortJump = Math.abs(destination.getBoundingClientRect().top) < window.innerHeight * 1.5;
       destination.scrollIntoView({ behavior: shortJump && !reduced.matches ? 'smooth' : 'instant', block: 'start' });
       focusDestination(destination);
@@ -88,9 +153,13 @@
       } catch (_) {
         return;
       }
-      const destination = document.getElementById(id);
+      const destination = document.getElementById(id || 'hero');
       if (!destination) return;
       close();
+      const fromStudy = Boolean(currentStudy);
+      showDestination(destination);
+      if (fromStudy && destination === work && restoreCard()) return;
+      destination.scrollIntoView({ block: 'start' });
       focusDestination(destination);
       markCurrent(destination);
     });
